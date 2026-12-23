@@ -1,113 +1,65 @@
-# Fiches Produits IA
+# Fiches Produits IA · V1
 
-### De la donnée produit à une fiche commerciale prête à être validée
+**PFE · E-commerce et IA générative** — Un atelier local pour passer des caractéristiques d’un produit à une fiche relue, versionnée et exportable.
 
-**Projet de fin d’études · Intelligence artificielle générative · E-commerce**
+> Prototype mono-utilisateur, sans authentification. Garder le serveur sur `127.0.0.1`. Ne pas le publier sur Internet. Le mode par défaut utilise un gabarit, sans IA ni clé API.
 
-> **État du projet : conception.** Ce dépôt contient la structure initiale du projet, mais pas encore de code applicatif. Les fonctionnalités et technologies présentées ci-dessous décrivent la solution envisagée : elles ne sont pas encore implémentées.
+## Démarrage rapide
 
----
+Prérequis : Python 3.11 à 3.13, Node.js 22.12+ et npm. Depuis un terminal :
 
-## Le projet en bref
+```bash
+git clone -b v1 https://github.com/ahmedaitblaq62-lang/PFE-idd.git
+cd PFE-idd
+python -m venv .venv
+# macOS / Linux :
+source .venv/bin/activate
+# Windows PowerShell : .\.venv\Scripts\Activate.ps1
+python -m pip install -r backend/requirements.txt
+npm ci --prefix frontend
+npm run build --prefix frontend
+python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
 
-La rédaction de fiches produits peut être longue et produire des descriptions hétérogènes. **Fiches Produits IA** vise à aider les vendeurs à transformer les données d’un produit en contenu commercial structuré, tout en gardant la maîtrise du résultat.
+Ouvrir [l’atelier](http://127.0.0.1:8000) ou la [documentation API](http://127.0.0.1:8000/docs). Relancer la compilation après modification du frontend.
 
-L’application proposera de générer un titre, des descriptions et des mots-clés à partir d’informations vérifiées. Le vendeur pourra ensuite relire, modifier et valider la fiche avant son export ou, si un connecteur est disponible, sa publication.
+## Démonstration en deux minutes
 
-> **Principe essentiel :** les données du produit restent la source de référence. Une réponse générée par l’IA est une proposition, pas une vérité ; elle doit être contrôlée par un humain.
+1. Cliquer sur **Charger un exemple**, puis **Générer la fiche**.
+2. Relire le titre, le résumé, la description et les mots-clés. Corriger puis **Enregistrer le brouillon**. Le produit apparaît dans le catalogue.
+3. Comparer les affirmations aux données source. Cliquer sur **Valider cette version**, puis **Exporter en CSV**.
+4. Modifier le titre et enregistrer. La V2 est un brouillon : la V1 reste consultable mais n’est plus exportable. Modifier les données source impose une nouvelle génération dans l’interface.
 
-## Fonctionnalités prévues
+Seules les modifications enregistrées sont conservées. L’API autorise l’export de la dernière version enregistrée et validée uniquement. Le CSV utilise UTF-8 avec BOM et le séparateur `;`.
 
-| Domaine | Objectif |
-| --- | --- |
-| 👤 Utilisateurs | Authentification et contrôle des accès aux données |
-| 📦 Catalogue | Gestion des produits, catégories, attributs et images |
-| ✨ Génération IA | Création d’un titre, de descriptions et de mots-clés à partir des données disponibles |
-| 📝 Édition | Modification et prévisualisation des fiches générées |
-| ✅ Validation | Validation explicite par le vendeur avant export ou publication |
-| 🕘 Historique | Conservation des versions et des données utilisées lors de la génération |
-| 📤 Export | Export des fiches validées en CSV ou Excel |
-| 🔌 Intégration | API REST et éventuel connecteur vers une boutique, sous réserve de faisabilité |
+## IA locale facultative
 
-Ces fonctionnalités sont des **objectifs de conception**, à confirmer et à réaliser au fil du projet.
+Installer et démarrer Ollama sur la même machine, puis exécuter `ollama pull qwen2.5:3b`. Avant de redémarrer le serveur dans le même terminal, définir `export OLLAMA_MODEL=qwen2.5:3b` (PowerShell : `$env:OLLAMA_MODEL="qwen2.5:3b"`).
 
-## Parcours envisagé
+L’API transmet les trois champs produit à `127.0.0.1:11434/api/generate`. Pydantic contrôle le format, pas la véracité. Si le modèle est inaccessible ou la réponse invalide, l’atelier affiche une erreur. Supprimer la variable et redémarrer pour revenir au gabarit. L’adaptateur a été testé avec des réponses simulées, pas avec un modèle installé.
+
+## Architecture et tests
 
 ```mermaid
 flowchart LR
-    A["1. Saisie du produit"] --> B["2. Contrôle des données"]
-    B --> C["3. Génération IA"]
-    C --> D["4. Relecture et modification"]
-    D --> E["5. Validation humaine"]
-    E --> F["6. Export ou publication"]
+  UI[React + TypeScript] --> API[FastAPI + Pydantic]
+  API --> DB[(SQLite)]
+  API --> G{Génération}
+  G --> T[Gabarit de démonstration]
+  G --> L[Ollama local]
+  API --> E[CSV après validation]
 ```
 
-Si les données du produit changent après validation, une nouvelle vérification et une nouvelle validation sont prévues avant tout nouvel export ou publication.
+- `frontend/src/` : formulaire, édition, catalogue et historique.
+- `backend/app/main.py` : API, génération, stockage et export. La base `catalogue.sqlite` est créée dans le répertoire de lancement. Chemin configurable avec `PFE_DB`.
+- `backend/tests/` : lancer `python -m pytest -q` à la racine. Les tests utilisent une base temporaire.
 
-## Architecture proposée
+## Prochaines étapes
 
-Le projet s’oriente vers un **monolithe modulaire** : une interface web, un backend organisé par domaine, une base de données et un adaptateur interchangeable pour le fournisseur IA.
-
-```mermaid
-flowchart TB
-    U["Vendeur"] --> UI["Interface web"]
-    UI --> API["API et logique métier"]
-    API --> DB[("Base de données")]
-    API --> STORAGE["Stockage privé"]
-    API --> ADAPTER["Adaptateur IA"]
-    ADAPTER --> LLM["Fournisseur de modèle de langage"]
-```
-
-### Technologies envisagées
-
-| Couche | Proposition | Rôle |
-| --- | --- | --- |
-| Frontend | React · TypeScript | Formulaires, aperçu et interface utilisateur |
-| Backend | Python · FastAPI · Pydantic | API REST, logique métier et validation |
-| Base de données | PostgreSQL | Persistance et intégrité des données |
-| IA | Modèle de langage via un adaptateur | Génération de contenu à partir des données autorisées |
-| Qualité et environnement | pytest · Git · Docker Compose | Tests, versionnement et environnement de développement |
-
-> Ces choix sont des recommandations issues du dossier de conception et restent à valider avec l’équipe et l’encadrant.
-
-## Organisation cible du dépôt
-
-```text
-PFE-idd/
-├── frontend/       # Interface web et tests frontend
-├── backend/        # API, logique métier et tests backend
-├── storage/        # Organisation prévue des fichiers et exports
-├── docs/           # Documentation et conception
-├── infra/          # Configuration d’infrastructure
-├── .github/        # Configuration GitHub du projet
-└── README.md
-```
-
-Cette structure est présente dans le dépôt. Les fichiers `.gitkeep` permettent de conserver les dossiers vides dans Git.
-
-## Démarrage
-
-Le code et les fichiers de configuration ne sont pas encore disponibles. Il n’existe donc pas encore de procédure d’installation ou de lancement vérifiée.
-
-Pour récupérer le dépôt :
-
-```bash
-git clone https://github.com/ahmedaitblaq62-lang/PFE-idd.git
-cd PFE-idd
-```
-
-Les instructions de configuration, les variables d’environnement, les migrations et les commandes de test seront ajoutées au fur et à mesure de l’implémentation. Ne jamais publier de clés API ou de mots de passe dans le dépôt.
-
-## Feuille de route indicative
-
-- [ ] Valider le périmètre et les choix techniques avec l’encadrant
-- [x] Mettre en place la structure initiale du dépôt
-- [ ] Développer le socle technique
-- [ ] Développer les utilisateurs et le catalogue produits
-- [ ] Intégrer la génération IA et les contrôles de sortie
-- [ ] Ajouter l’édition, les versions et la validation humaine
-- [ ] Implémenter l’export et étudier l’intégration à une boutique
-- [ ] Réaliser les tests de bout en bout et préparer la démonstration
+- [ ] Évaluer les résultats d’un vrai modèle sur un jeu de produits vérifiés.
+- [ ] Ajouter les comptes vendeurs et isoler les catalogues.
+- [ ] Préparer PostgreSQL, les migrations et le déploiement.
+- [ ] Étudier les images, l’export Excel et la publication en boutique.
 
 ## Équipe
 
