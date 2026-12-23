@@ -5,3 +5,4 @@ dist/
 *.sqlite*
 __pycache__/
 .pytest_cache/
+.netlify/

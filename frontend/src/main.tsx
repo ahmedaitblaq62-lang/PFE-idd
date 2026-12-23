@@ -15,17 +15,29 @@ type Item = {
   saved: string;
   data: { product: typeof blank; copy: typeof empty };
 };
+let access = "";
 async function api(path: string, body?: unknown) {
   const r = await fetch(
     "/api/" + path,
     body
       ? {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-Atelier": "1" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: access,
+          },
           body: JSON.stringify(body),
         }
-      : {},
+      : { headers: { Authorization: access } },
   );
+  if (r.ok && path.startsWith("export/")) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = "fiche-" + path.slice(7).replace("/", "-v") + ".csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return;
+  }
   const data = await r.json();
   if (!r.ok)
     throw Error(
@@ -34,6 +46,7 @@ async function api(path: string, body?: unknown) {
   return data;
 }
 function App() {
+  const [connected, connect] = useState(false);
   const [rows, setRows] = useState<Item[]>([]),
     [model, setModel] = useState("Chargement…"),
     [current, select] = useState<Item>(),
@@ -58,7 +71,7 @@ function App() {
   async function refresh(id?: string) {
     const { items, model } = await api("catalogue");
     setRows(items);
-    setModel(model ? "IA locale · " + model : "Démo · sans IA");
+    setModel(model ? "Groq · " + model : "Groq non configuré");
     open(items.find((x: Item) => x.id === id));
   }
   async function run(action: () => Promise<void>) {
@@ -72,9 +85,7 @@ function App() {
       loading(false);
     }
   }
-  useEffect(() => {
-    void run(() => refresh());
-  }, []);
+
   useEffect(() => {
     function warn(e: BeforeUnloadEvent) {
       if (dirty) e.preventDefault();
@@ -90,6 +101,42 @@ function App() {
     change(true);
     generated(false);
   }
+  if (!connected)
+    return (
+      <main style={{ maxWidth: 460 }}>
+        <section>
+          <small>FICHES PRODUITS IA / V2</small>
+          <h1>Accès à l’atelier</h1>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const password = String(
+                new FormData(e.currentTarget).get("password"),
+              );
+              void run(async () => {
+                access = "Bearer " + encodeURIComponent(password);
+                await refresh();
+                connect(true);
+              });
+            }}
+          >
+            <label>
+              Mot de passe de l’atelier
+              <input
+                type="password"
+                name="password"
+                autoComplete="current-password"
+                required
+              />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <button className="primary" disabled={busy}>
+              {busy ? "Connexion…" : "Se connecter"}
+            </button>
+          </form>
+        </section>
+      </main>
+    );
   const filled = (o: Record<string, string>) =>
     Object.values(o).every((x) => x.trim());
   return (
@@ -99,6 +146,19 @@ function App() {
           <b>F</b> Fiches Produits IA
         </strong>
         <span>{model}</span>
+        <button
+          disabled={busy}
+          onClick={() => {
+            if (leave()) {
+              access = "";
+              open();
+              setRows([]);
+              connect(false);
+            }
+          }}
+        >
+          Déconnexion
+        </button>
       </header>
       <main>
         <fieldset disabled={busy}>
@@ -131,6 +191,10 @@ function App() {
             <section>
               <fieldset disabled={old}>
                 <small>01 / SOURCE</small>
+                <p>
+                  La génération envoie ces trois champs à Groq. Évitez les
+                  données confidentielles.
+                </p>
                 <h2>Données produit</h2>
                 {!current && (
                   <button
@@ -186,7 +250,7 @@ function App() {
                     });
                   }}
                 >
-                  Générer la fiche →
+                  Générer avec Groq →
                 </button>
               </fieldset>
               {current && (
@@ -218,7 +282,7 @@ function App() {
                   <p>
                     {current || filled(c)
                       ? "Générez une nouvelle proposition pour tenir compte des changements."
-                      : "Renseignez les trois champs ou chargez l’exemple, puis cliquez sur « Générer la fiche »."}
+                      : "Renseignez les trois champs ou chargez l’exemple, puis cliquez sur « Générer avec Groq »."}
                   </p>
                   <p>
                     Vous pourrez corriger le texte avant de le valider et de
@@ -284,9 +348,14 @@ function App() {
                   ) : (
                     current &&
                     (approved ? (
-                      <a href={`/api/export/${current.id}/${current.rev}`}>
+                      <button
+                        className="primary"
+                        onClick={() =>
+                          run(() => api(`export/${current.id}/${current.rev}`))
+                        }
+                      >
                         Exporter en CSV ↓
-                      </a>
+                      </button>
                     ) : (
                       <>
                         <p>

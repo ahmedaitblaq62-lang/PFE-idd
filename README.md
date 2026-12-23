@@ -1,65 +1,31 @@
-# Fiches Produits IA · V1
+# Fiches Produits IA · V2 pour Netlify
 
-**PFE · E-commerce et IA générative** — Un atelier local pour passer des caractéristiques d’un produit à une fiche relue, versionnée et exportable.
+Atelier privé de démonstration : données produit → rédaction par Groq → correction humaine → validation → export CSV. L’interface React utilise une Netlify Function et Netlify Blobs. Pas de serveur Python à héberger pour cette version. Le dossier `backend/` hérité de la V1 ne fait pas partie du déploiement. Pour la démo hors ligne, utiliser la branche `v1` avec son interface d’origine.
 
-> Prototype mono-utilisateur, sans authentification. Garder le serveur sur `127.0.0.1`. Ne pas le publier sur Internet. Le mode par défaut utilise un gabarit, sans IA ni clé API.
+## Déployer depuis GitHub
 
-## Démarrage rapide
+1. Révoquer toute clé déjà divulguée et créer une [nouvelle clé Groq](https://console.groq.com/keys). Ne pas la transmettre par chat.
+2. Dans [Netlify](https://app.netlify.com/start), importer `ahmedaitblaq62-lang/PFE-idd` depuis GitHub. Choisir **v2** comme branche de production. Garder la racine comme répertoire de base. Le fichier `netlify.toml` définit Node 22, la commande `npm test && npm run build`, la sortie `frontend/dist` et les fonctions `netlify/functions`.
+3. Dans les variables d’environnement du projet, définir les valeurs ci-dessous pour la **production**, avec accès aux **Functions**. Marquer les secrets comme sensibles. Ne jamais utiliser de préfixe `VITE_` pour eux. Ne pas transmettre ces valeurs aux déploiements de prévisualisation.
+4. Déployer ou relancer le déploiement après modification des variables. Utiliser HTTPS. Ne pas déposer seulement le dossier `dist` : il ne contient pas l’API.
 
-Prérequis : Python 3.11 à 3.13, Node.js 22.12+ et npm. Depuis un terminal :
+| Variable | Valeur |
+|---|---|
+| `GROQ_API_KEY` | Nouvelle clé privée Groq, nécessaire pour générer |
+| `ATELIER_PASSWORD` | Mot de passe unique et aléatoire de 16 caractères minimum, distinct de la clé |
+| `GROQ_MODEL` | Facultatif : `llama-3.3-70b-versatile` par défaut. Choisir un modèle compatible JSON. |
 
-```bash
-git clone -b v1 https://github.com/ahmedaitblaq62-lang/PFE-idd.git
-cd PFE-idd
-python -m venv .venv
-# macOS / Linux :
-source .venv/bin/activate
-# Windows PowerShell : .\.venv\Scripts\Activate.ps1
-python -m pip install -r backend/requirements.txt
-npm ci --prefix frontend
-npm run build --prefix frontend
-python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
-```
+## Recette sur le site publié
 
-Ouvrir [l’atelier](http://127.0.0.1:8000) ou la [documentation API](http://127.0.0.1:8000/docs). Relancer la compilation après modification du frontend.
+- Se connecter avec le mot de passe de l’atelier, jamais avec la clé Groq. Charger l’exemple et générer. Seuls le nom, la catégorie et les caractéristiques produit sont envoyés à Groq avec les instructions de rédaction. Ne pas saisir de données sensibles.
+- Corriger, enregistrer, valider et exporter. Se déconnecter puis se reconnecter pour contrôler la persistance. Modifier la fiche : la nouvelle version exige une nouvelle validation. Les archives sont en lecture seule.
+- Si la génération échoue, vérifier la clé, le modèle, les quotas et le dernier déploiement. Le format est contrôlé, pas la véracité des affirmations.
 
-## Démonstration en deux minutes
+## Vérification locale et limites
 
-1. Cliquer sur **Charger un exemple**, puis **Générer la fiche**.
-2. Relire le titre, le résumé, la description et les mots-clés. Corriger puis **Enregistrer le brouillon**. Le produit apparaît dans le catalogue.
-3. Comparer les affirmations aux données source. Cliquer sur **Valider cette version**, puis **Exporter en CSV**.
-4. Modifier le titre et enregistrer. La V2 est un brouillon : la V1 reste consultable mais n’est plus exportable. Modifier les données source impose une nouvelle génération dans l’interface.
+Avec Node 22.12+ à la racine : `npm ci`, `npm test` et `npm run build`. Les tests simulent Groq et le stockage. Un test sur Netlify avec une clé valide reste nécessaire. Références : [Groq](https://console.groq.com/docs/text-chat) · [Netlify Blobs](https://docs.netlify.com/build/data-and-storage/netlify-blobs/).
 
-Seules les modifications enregistrées sont conservées. L’API autorise l’export de la dernière version enregistrée et validée uniquement. Le CSV utilise UTF-8 avec BOM et le séparateur `;`.
-
-## IA locale facultative
-
-Installer et démarrer Ollama sur la même machine, puis exécuter `ollama pull qwen2.5:3b`. Avant de redémarrer le serveur dans le même terminal, définir `export OLLAMA_MODEL=qwen2.5:3b` (PowerShell : `$env:OLLAMA_MODEL="qwen2.5:3b"`).
-
-L’API transmet les trois champs produit à `127.0.0.1:11434/api/generate`. Pydantic contrôle le format, pas la véracité. Si le modèle est inaccessible ou la réponse invalide, l’atelier affiche une erreur. Supprimer la variable et redémarrer pour revenir au gabarit. L’adaptateur a été testé avec des réponses simulées, pas avec un modèle installé.
-
-## Architecture et tests
-
-```mermaid
-flowchart LR
-  UI[React + TypeScript] --> API[FastAPI + Pydantic]
-  API --> DB[(SQLite)]
-  API --> G{Génération}
-  G --> T[Gabarit de démonstration]
-  G --> L[Ollama local]
-  API --> E[CSV après validation]
-```
-
-- `frontend/src/` : formulaire, édition, catalogue et historique.
-- `backend/app/main.py` : API, génération, stockage et export. La base `catalogue.sqlite` est créée dans le répertoire de lancement. Chemin configurable avec `PFE_DB`.
-- `backend/tests/` : lancer `python -m pytest -q` à la racine. Les tests utilisent une base temporaire.
-
-## Prochaines étapes
-
-- [ ] Évaluer les résultats d’un vrai modèle sur un jeu de produits vérifiés.
-- [ ] Ajouter les comptes vendeurs et isoler les catalogues.
-- [ ] Préparer PostgreSQL, les migrations et le déploiement.
-- [ ] Étudier les images, l’export Excel et la publication en boutique.
+Un seul atelier partagé, pas de comptes individuels. Le mot de passe est conservé en mémoire dans l’onglet et envoyé en HTTPS à chaque requête API. La déconnexion l’efface de l’application. Tous les détenteurs ont les mêmes droits. Les versions sont stockées ensemble dans un objet limité ici à 3,5 Mo, sans migration automatique de SQLite. Prévoir comptes individuels, limites de requêtes et stockage paginé avant un usage public à grande échelle.
 
 ## Équipe
 
